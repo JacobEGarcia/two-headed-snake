@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AMPHISBAENA — The Two-Headed Snake</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:#141a10;color:#ece6d4;font-family:Inter,sans-serif;overflow:hidden;}
+  #game{position:fixed;inset:0;}
+  #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity 1s;}
+  #hud.on{opacity:1;}
+  .c{position:absolute;font-size:10px;letter-spacing:.3em;color:#9aa886;}
+  #tl{top:20px;left:22px;}#tr{top:20px;right:22px;text-align:right;}
+  #bl{bottom:20px;left:22px;}#br{bottom:20px;right:22px;text-align:right;}
+  #score b{color:#e8c96a;font-weight:400;}
+  #title{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;justify-content:center;align-items:center;background:#141a10;transition:opacity 1.2s;text-align:center;padding:0 24px;}
+  #title.hidden{opacity:0;pointer-events:none;}
+  #title h1{font-family:Fraunces,serif;font-weight:300;font-size:clamp(34px,5.6vw,66px);letter-spacing:.14em;}
+  #title p{margin-top:16px;color:#9aa886;font-size:11px;letter-spacing:.26em;line-height:2.2;}
+  #title button{margin-top:32px;background:none;border:1px solid rgba(236,230,212,.35);color:#ece6d4;font-size:10px;letter-spacing:.34em;padding:14px 34px;cursor:pointer;font-family:Inter;}
+  #title button:hover{border-color:#e8c96a;color:#e8c96a;}
+  #dead{position:fixed;inset:0;z-index:9;display:none;flex-direction:column;justify-content:center;align-items:center;background:rgba(20,12,8,.7);}
+  #dead.on{display:flex;}
+  #dead h2{font-family:Fraunces,serif;font-weight:300;font-size:40px;letter-spacing:.12em;color:#e8a06a;}
+  #dead p{margin-top:10px;font-size:10px;letter-spacing:.3em;color:#9aa886;}
+  #dead button{margin-top:24px;background:none;border:1px solid #9aa886;color:#ece6d4;font-size:10px;letter-spacing:.3em;padding:12px 30px;cursor:pointer;font-family:Inter;}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div class="c" id="tl">AMPHISBAENA<br>TWO HEADS, ONE HUNGER</div>
+  <div class="c" id="tr">THE MEADOW AT DUSK</div>
+  <div class="c" id="bl">WASD SLITHER · BOTH HEADS EAT<br>DO NOT SWALLOW YOURSELF</div>
+  <div class="c" id="br"><span id="score">MICE <b>0</b> · LENGTH <b>6</b></span></div>
+</div>
+<div id="dead"><h2>the heads argued once too often</h2><p>YOU BIT YOURSELF</p><button onclick="location.reload()">SHED AND RETRY</button></div>
+<div id="title">
+  <h1>AMPHISBAENA</h1>
+  <p>THE MYTHIC SNAKE WITH A HEAD AT EACH END.<br>
+     THE LEFT HEAD HUNTS. THE RIGHT HEAD HUNTS. THE BODY NEGOTIATES.<br>
+     EAT THE MICE. GROW LONG. NEVER LET EITHER HEAD TOUCH YOUR OWN SPINE.</p>
+  <button id="start">SLITHER</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const QA=new URLSearchParams(location.search).has('qa');
+const canvas=document.getElementById('game');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x1c2414);
+scene.fog=new THREE.FogExp2(0x1c2414,0.02);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,200);
+scene.add(new THREE.AmbientLight(0x9aaa7a,1.05));
+const sun=new THREE.DirectionalLight(0xe8c96a,.8);sun.position.set(-30,40,-20);scene.add(sun);
+
+// meadow
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(160,160,32,32),new THREE.MeshLambertMaterial({color:0x3a4a24}));
+{const pos=ground.geometry.attributes.position;
+ for(let i=0;i<pos.count;i++){const x=pos.getX(i),y=pos.getY(i);pos.setZ(i,(Math.sin(x*.2)+Math.cos(y*.23))*.5+Math.random()*.18);}
+ ground.geometry.computeVertexNormals();}
+ground.rotation.x=-Math.PI/2;scene.add(ground);
+// grass tufts + rocks + flowers
+for(let i=0;i<220;i++){const g=new THREE.Mesh(new THREE.ConeGeometry(.12,.7+Math.random()*.6,4),new THREE.MeshLambertMaterial({color:[0x4a5c2c,0x5a6c34,0x6a7c3c][i%3]}));
+  g.position.set((Math.random()-.5)*130,.3,(Math.random()-.5)*130);scene.add(g);}
+for(let i=0;i<40;i++){const f=new THREE.Mesh(new THREE.SphereGeometry(.14,6,5),new THREE.MeshBasicMaterial({color:[0xe8c96a,0xd88aa0,0xc9d8e8][i%3]}));
+  f.position.set((Math.random()-.5)*130,.5,(Math.random()-.5)*130);scene.add(f);}
+for(let i=0;i<16;i++){const r=new THREE.Mesh(new THREE.DodecahedronGeometry(.6+Math.random()*.9),new THREE.MeshLambertMaterial({color:0x6a6a5c}));
+  r.position.set((Math.random()-.5)*130,.4,(Math.random()-.5)*130);scene.add(r);}
+// fence boundary
+const fenceMat=new THREE.MeshLambertMaterial({color:0x5c4a30});
+for(let i=-8;i<=8;i++){[[i*8,-64],[i*8,64],[-64,i*8],[64,i*8]].forEach(([x,z])=>{const p=new THREE.Mesh(new THREE.BoxGeometry(.5,2.4,.5),fenceMat);p.position.set(x,1.2,z);scene.add(p);});}
+[[0,-64],[0,64],[-64,0],[64,0]].forEach(([x,z])=>{const r=new THREE.Mesh(new THREE.BoxGeometry(x===0?132:.3,.3,z===0?132:.3),fenceMat);r.position.set(x,1.6,z);scene.add(r);});
+
+// the snake: chain of segments, head at each end
+const N0=6;let segs=[];
+const segMat=new THREE.MeshLambertMaterial({color:0x6a7c3a});
+const bellyMat=new THREE.MeshLambertMaterial({color:0x98a05a});
+function makeSeg(){const g=new THREE.Group();
+  const b=new THREE.Mesh(new THREE.SphereGeometry(.58,10,8),segMat);b.scale.set(1,.72,1.15);g.add(b);
+  const belly=new THREE.Mesh(new THREE.SphereGeometry(.4,8,6),bellyMat);belly.position.y=-.18;belly.scale.set(1,.6,1);g.add(belly);
+  return g;}
+function makeHead(){const g=new THREE.Group();
+  const h=new THREE.Mesh(new THREE.SphereGeometry(.7,12,10),new THREE.MeshLambertMaterial({color:0x7a8a42}));h.scale.set(.9,.7,1.2);g.add(h);
+  [-1,1].forEach(s=>{const e=new THREE.Mesh(new THREE.SphereGeometry(.13,8,6),new THREE.MeshBasicMaterial({color:0x141a08}));e.position.set(.26*s,.25,.5);g.add(e);
+    const brow=new THREE.Mesh(new THREE.SphereGeometry(.16,6,5),new THREE.MeshLambertMaterial({color:0x7a8a42}));brow.position.set(.26*s,.34,.48);g.add(brow);});
+  const tongue=new THREE.Mesh(new THREE.BoxGeometry(.06,.02,.5),new THREE.MeshBasicMaterial({color:0xc94a5a}));tongue.position.set(0,-.05,.85);g.add(tongue);g.userData.tongue=tongue;
+  return g;}
+const headA=makeHead(),headB=makeHead();scene.add(headA,headB);
+const segGroups=[];
+for(let i=0;i<60;i++){const g=makeSeg();g.visible=false;scene.add(g);segGroups.push(g);}
+// path history: array of {x,z}; head A pushes, head B is the tail end that also eats
+let path=[];for(let i=0;i<400;i++)path.push({x:i*.05,z:0});
+let length=N0,dirA=0; // head A direction (radians)
+const SEG_D=.8;
+
+// mice
+const mice=[];
+function spawnMouse(){const m=new THREE.Group();
+  const b=new THREE.Mesh(new THREE.SphereGeometry(.4,8,7),new THREE.MeshLambertMaterial({color:0x9a8a7a}));b.scale.set(1,.8,1.3);b.position.y=.3;m.add(b);
+  const ear=new THREE.Mesh(new THREE.SphereGeometry(.16,6,5),b.material);ear.position.set(.15,.62,-.3);m.add(ear);
+  const ear2=ear.clone();ear2.position.x=-.15;m.add(ear2);
+  const tail=new THREE.Mesh(new THREE.CylinderGeometry(.03,.01,.9),new THREE.MeshLambertMaterial({color:0xc9a8a0}));tail.rotation.x=Math.PI/2.3;tail.position.set(0,.3,.8);m.add(tail);
+  m.position.set((Math.random()-.5)*110,0,(Math.random()-.5)*110);
+  m.userData={dir:Math.random()*7,spd:2+Math.random()*2,turn:0};
+  scene.add(m);mice.push(m);}
+for(let i=0;i<7;i++)spawnMouse();
+
+const keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+let started=false,dead=false,eaten=0;
+document.getElementById('start').addEventListener('click',()=>{started=true;document.getElementById('title').classList.add('hidden');document.getElementById('hud').classList.add('on');});
+
+function pathPoint(d){ // d: distance back along path from front
+  let acc=0;
+  for(let i=path.length-1;i>0;i--){const a=path[i],b=path[i-1];const seg=Math.hypot(a.x-b.x,a.z-b.z);
+    if(acc+seg>=d){const u=(d-acc)/seg;return {x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,ang:Math.atan2(b.x-a.x,b.z-a.z)};}
+    acc+=seg;}
+  const p=path[0];return {x:p.x,z:p.z,ang:0};}
+let last=performance.now();
+function step(){requestAnimationFrame(step);
+  const now=performance.now(),dt=Math.min((now-last)/1000,.05),t=now/1000;last=now;
+  if(started&&!dead){
+    const turn=(keys['a']?1:0)-(keys['d']?1:0);
+    dirA+=turn*dt*2.6;
+    const boost=keys['w']?1.5:1,slow=keys['s']?.5:1;
+    const spd=5*boost*slow;
+    const front=path[path.length-1];
+    const nx=front.x+Math.sin(dirA)*spd*dt,nz=front.z+Math.cos(dirA)*spd*dt;
+    if(Math.abs(nx)>62||Math.abs(nz)>62){dead=true;document.getElementById('dead').classList.add('on');
+      document.querySelector('#dead p').textContent='THE FENCE. THE HEADS BLAME EACH OTHER.';}
+    path.push({x:nx,z:nz});
+    while(path.length>Math.ceil(length*SEG_D*90)+80)path.shift();
+    // place head A, body, head B
+    headA.position.set(nx,.55,nz);headA.rotation.y=dirA;
+    headA.userData.tongue.scale.z=1+((Math.sin(t*9)>0)?.8:0);
+    for(let i=0;i<length;i++){const d=(i+1)*SEG_D;const p=pathPoint(d);
+      const g=segGroups[i];g.visible=true;g.position.set(p.x,.5+Math.sin(t*3+i*.7)*.06,p.z);g.rotation.y=p.ang;}
+    const pb=pathPoint((length+1)*SEG_D);
+    headB.position.set(pb.x,.55,pb.z);headB.rotation.y=pb.ang+Math.PI;
+    headB.userData.tongue.scale.z=1+((Math.sin(t*9+2)>0)?.8:0);
+    // self-bite: either head near mid-body
+    for(let i=3;i<length-1;i++){const p=pathPoint((i+1)*SEG_D);
+      if(Math.hypot(p.x-nx,p.z-nz)<.8||Math.hypot(p.x-pb.x,p.z-pb.z)<.8){dead=true;document.getElementById('dead').classList.add('on');break;}}
+    // mice wander + eaten by either head
+    for(const m of mice){const u=m.userData;u.turn+=(Math.random()-.5)*.2;u.dir+=u.turn*dt*2;
+      m.position.x+=Math.sin(u.dir)*u.spd*dt;m.position.z+=Math.cos(u.dir)*u.spd*dt;
+      m.position.x=Math.max(-60,Math.min(60,m.position.x));m.position.z=Math.max(-60,Math.min(60,m.position.z));
+      m.rotation.y=u.dir;
+      if(Math.hypot(m.position.x-nx,m.position.z-nz)<1.1||Math.hypot(m.position.x-pb.x,m.position.z-pb.z)<1.1){
+        eaten++;length=Math.min(58,length+1);
+        document.getElementById('score').innerHTML='MICE <b>'+eaten+'</b> · LENGTH <b>'+length+'</b>';
+        m.position.set((Math.random()-.5)*110,0,(Math.random()-.5)*110);}}
+    camera.position.lerp(new THREE.Vector3(nx-Math.sin(dirA)*10,8,nz-Math.cos(dirA)*10),.06);
+    camera.lookAt(nx,0,nz);
+  }
+  renderer.render(scene,camera);
+}
+if(QA){started=true;const tt=document.getElementById('title');tt.classList.add('hidden');tt.style.display='none';
+  const hh=document.getElementById('hud');hh.classList.add('on');hh.style.opacity=1;
+  camera.position.set(14,7,-6);camera.lookAt(16,0,2);}
+step();
+</script>
+</body>
+</html>
